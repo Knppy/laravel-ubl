@@ -1,0 +1,182 @@
+<?php
+
+/**
+ * Generates src/Xml/Syntax.php, the element order of an invoice and a credit note, from
+ * a tagged release of OpenPEPPOL/peppol-bis-invoice-3. It also downloads the UBL schemas
+ * the tests validate against.
+ *
+ * Usage: composer generate
+ */
+
+declare(strict_types=1);
+
+require __DIR__.'/download.php';
+
+const SPEC_VERSION = '3.1.0';
+
+$build = dirname(__DIR__).'/build';
+
+$spec = fetchPeppol($build.'/peppol', SPEC_VERSION);
+fetchSchemas($build.'/ubl-2.1');
+
+$documents = [];
+
+foreach (['Invoice' => 'ubl-invoice', 'CreditNote' => 'ubl-creditnote'] as $document => $file) {
+    $structure = loadXml("{$spec}/structure/syntax/{$file}.xml");
+    $documents[$document] = readElements($structure->Document, "{$spec}/structure/syntax");
+}
+
+writeSyntax(dirname(__DIR__).'/src/Xml/Syntax.php', $documents);
+
+/**
+ * Downloads and unpacks the specification once, returning its directory.
+ */
+function fetchPeppol(string $directory, string $version): string
+{
+    $target = "{$directory}/{$version}";
+
+    if (is_dir("{$target}/structure")) {
+        return $target;
+    }
+
+    $archive = download("https://github.com/OpenPEPPOL/peppol-bis-invoice-3/archive/refs/tags/{$version}.zip", "{$directory}/{$version}.zip");
+    unzip($archive, $directory);
+
+    if (! rename("{$directory}/peppol-bis-invoice-3-{$version}", $target)) {
+        throw new RuntimeException("Could not move the specification to {$target}.");
+    }
+
+    return $target;
+}
+
+/**
+ * Downloads the UBL 2.1 package once and unpacks only its schemas.
+ */
+function fetchSchemas(string $directory): void
+{
+    if (is_file("{$directory}/xsd/maindoc/UBL-Invoice-2.1.xsd")) {
+        return;
+    }
+
+    $archive = download('https://docs.oasis-open.org/ubl/os-UBL-2.1/UBL-2.1.zip', "{$directory}/UBL-2.1.zip");
+    unzip($archive, $directory, 'xsd/');
+    unlink($archive);
+}
+
+function loadXml(string $file): SimpleXMLElement
+{
+    $xml = simplexml_load_file($file);
+
+    if ($xml === false) {
+        throw new RuntimeException("Could not read {$file}.");
+    }
+
+    return $xml;
+}
+
+/**
+ * The child elements of a node as a tree of terms, following includes.
+ *
+ * @return array<string, array<string, mixed>>
+ */
+function readElements(SimpleXMLElement $node, string $directory): array
+{
+    $elements = [];
+
+    foreach ($node->children() as $child) {
+        if ($child->getName() === 'Include') {
+            $included = loadXml($directory.'/'.trim((string) $child));
+
+            $found = $included->getName() === 'Element'
+                ? [trim((string) $included->Term) => readElements($included, $directory)]
+                : readElements($included, $directory);
+        } elseif ($child->getName() === 'Element') {
+            $found = [trim((string) $child->Term) => readElements($child, $directory)];
+        } else {
+            continue;
+        }
+
+        $elements = merge($elements, $found);
+    }
+
+    return $elements;
+}
+
+/**
+ * The specification lists an element twice when it has two uses, such as the two tax totals.
+ * Their children are combined, keeping each new child behind its predecessor.
+ *
+ * @param  array<string, array<string, mixed>>  $into
+ * @param  array<string, array<string, mixed>>  $from
+ * @return array<string, array<string, mixed>>
+ */
+function merge(array $into, array $from): array
+{
+    $previous = null;
+
+    foreach ($from as $term => $children) {
+        if (array_key_exists($term, $into)) {
+            $into[$term] = merge($into[$term], $children);
+        } else {
+            $position = $previous === null ? count($into) : array_search($previous, array_keys($into), true) + 1;
+            $into = array_slice($into, 0, $position, true) + [$term => $children] + array_slice($into, $position, null, true);
+        }
+
+        $previous = $term;
+    }
+
+    return $into;
+}
+
+/**
+ * @param  array<string, array<string, mixed>>  $elements
+ */
+function exportElements(array $elements, int $depth): string
+{
+    if ($elements === []) {
+        return '[]';
+    }
+
+    $indent = str_repeat('    ', $depth);
+    $body = '';
+
+    foreach ($elements as $term => $children) {
+        $body .= "{$indent}    '{$term}' => ".exportElements($children, $depth + 1).",\n";
+    }
+
+    return "[\n{$body}{$indent}]";
+}
+
+/**
+ * @param  array<string, array<string, mixed>>  $documents
+ */
+function writeSyntax(string $file, array $documents): void
+{
+    $version = SPEC_VERSION;
+    $body = exportElements($documents, 1);
+
+    if (! is_dir(dirname($file)) && ! mkdir(dirname($file), recursive: true)) {
+        throw new RuntimeException('Could not create '.dirname($file).'.');
+    }
+
+    file_put_contents($file, <<<PHP
+    <?php
+
+    declare(strict_types=1);
+
+    namespace Knppy\\LaravelUbl\\Xml;
+
+    /**
+     * The elements of a Peppol BIS Billing {$version} document, in the order UBL requires.
+     *
+     * Generated by tools/generate.php, do not edit by hand.
+     *
+     * @internal
+     */
+    final class Syntax
+    {
+        public const array DOCUMENTS = {$body};
+    }
+
+    PHP);
+}

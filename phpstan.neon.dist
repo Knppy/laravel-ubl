@@ -1,0 +1,9 @@
+parameters:
+    level: 7
+    paths:
+        - src
+        - config
+        - tools
+    tmpDir: build/phpstan
+    configDirectories:
+        - config

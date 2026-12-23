@@ -1,0 +1,117 @@
+{
+    "$schema": "https://getcomposer.org/schema.json",
+    "name": "knppy/laravel-ubl",
+    "description": "Laravel integration for knppy/ubl: write Peppol BIS Billing 3.0 (UBL) XML.",
+    "keywords": [
+        "laravel",
+        "knppy",
+        "ubl",
+        "peppol",
+        "e-invoicing",
+        "en16931"
+    ],
+    "homepage": "https://github.com/knppy/laravel-ubl",
+    "license": "MIT",
+    "authors": [
+        {
+            "name": "Michael Beers",
+            "email": "michael@michaelbeers.nl",
+            "role": "Developer"
+        }
+    ],
+    "require": {
+        "php": "^8.4",
+        "ext-dom": "*",
+        "illuminate/support": "^13.33",
+        "knppy/ubl": "^0.1"
+    },
+    "require-dev": {
+        "ext-simplexml": "*",
+        "ext-zip": "*",
+        "larastan/larastan": "^3.9",
+        "laravel/pao": "^1.0",
+        "laravel/pint": "^1.29",
+        "orchestra/testbench": "^11.0",
+        "pestphp/pest": "^4.6||^5.0",
+        "pestphp/pest-plugin-laravel": "^4.1||^5.0",
+        "pestphp/pest-plugin-type-coverage": "^4.0.5||^5.1.1",
+        "phpstan/extension-installer": "^1.4"
+    },
+    "autoload": {
+        "psr-4": {
+            "Knppy\\LaravelUbl\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Knppy\\LaravelUbl\\Tests\\": "tests/",
+            "Workbench\\App\\": "workbench/app/",
+            "Workbench\\Database\\Factories\\": "workbench/database/factories/",
+            "Workbench\\Database\\Seeders\\": "workbench/database/seeders/"
+        }
+    },
+    "scripts": {
+        "post-autoload-dump": [
+            "@clear",
+            "@prepare"
+        ],
+        "prepare": [
+            "@php vendor/bin/testbench package:discover --ansi"
+        ],
+        "build": [
+            "@php vendor/bin/testbench workbench:build --ansi"
+        ],
+        "serve": [
+            "Composer\\Config::disableProcessTimeout",
+            "@build",
+            "@php vendor/bin/testbench serve --ansi"
+        ],
+        "lint": [
+            "vendor/bin/pint --parallel"
+        ],
+        "lint:check": [
+            "vendor/bin/pint --parallel --test --format json"
+        ],
+        "analyse": [
+            "vendor/bin/phpstan analyse"
+        ],
+        "test:types": [
+            "vendor/bin/pest --type-coverage --min=100"
+        ],
+        "test:unit": [
+            "vendor/bin/pest --parallel"
+        ],
+        "test": [
+            "@analyse",
+            "@lint:check",
+            "@test:types",
+            "@test:unit"
+        ],
+        "clear": [
+            "@php vendor/bin/testbench package:purge-skeleton --ansi"
+        ],
+        "generate": "@php tools/generate.php",
+        "test:schematron": [
+            "vendor/bin/pest tests/Schematron"
+        ]
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Knppy\\LaravelUbl\\LaravelUblServiceProvider"
+            ],
+            "aliases": {
+                "LaravelUbl": "Knppy\\LaravelUbl\\Facades\\LaravelUbl"
+            }
+        }
+    },
+    "config": {
+        "sort-packages": true,
+        "allow-plugins": {
+            "pestphp/pest-plugin": true,
+            "phpstan/extension-installer": true
+        }
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}
