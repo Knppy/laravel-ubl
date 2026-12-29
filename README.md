@@ -16,7 +16,7 @@ It does **not** validate documents against the Peppol business rules, read incom
 
 ## Installation
 
-Requires PHP 8.4 and Laravel 13.33 or later, the first release that allows the `brick/math` 1.0 `knppy/ubl` uses.
+Requires PHP 8.4 and Laravel 12 or 13. On Laravel 12 you need 12.27.1 or later, the first release that allows a `brick/math` version `knppy/ubl` works with.
 
 ```bash
 composer require knppy/laravel-ubl
